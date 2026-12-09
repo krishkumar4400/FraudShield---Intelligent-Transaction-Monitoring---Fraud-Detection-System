@@ -55,28 +55,28 @@ export default function App() {
         padding: 24,
       }}
     >
-      <h1>🛡️ FraudShield, Analyst Dashboard</h1>
+      <h1 className="text-gray-600">🛡️ FraudShield, Analyst Dashboard</h1>
 
       <div
         style={{ display: "flex", gap: 16, marginBottom: 24, flexWrap: "wrap" }}
       >
         <div style={card}>
-          <small>Total Transactions</small>
-          <h2>{stats.total}</h2>
+          <small className="text-gray-500">Total Transactions</small>
+          <h2 className="text-blue-500">{stats.total}</h2>
         </div>
         <div style={card}>
-          <small>Pending Review</small>
-          <h2>{stats.pending}</h2>
+          <small className="text-gray-500">Pending Review</small>
+          <h2 className="text-blue-500">{stats.pending}</h2>
         </div>
         {["CRITICAL", "HIGH", "MEDIUM"].map((l) => (
           <div key={l} style={{ ...card, borderTop: `4px solid ${COLOR[l]}` }}>
-            <small>{l}</small>
-            <h2>{stats.byLevel[l] || 0}</h2>
+            <small className="text-gray-500">{l}</small>
+            <h2 className="text-blue-500">{stats.byLevel[l] || 0}</h2>
           </div>
         ))}
       </div>
 
-      <h2>Review Queue</h2>
+      <h2 className="text-green-500">Review Queue</h2>
       {alerts.length === 0 && <p>Koi pending alert nahi 🎉</p>}
       {alerts.map((a) => (
         <div
