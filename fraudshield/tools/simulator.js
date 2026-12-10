@@ -1,4 +1,4 @@
-const API = process.env.API_URL || "http://localhost:3000";
+const API = process.env.API_URL || "http://localhost:5000";
 const CITIES = {
   Meerut: [28.9845, 77.7064],
   Delhi: [28.6139, 77.209],
@@ -14,7 +14,7 @@ const post = (b) =>
     body: JSON.stringify(b),
   }).then((r) => r.json());
 
-function txn(i, city, amount, ts) {
+function txn(i, city, amount, ts, beneficiary = "B1") {
   const [lat, lng] = CITIES[city];
   return {
     customerId: cid(i),
@@ -22,7 +22,7 @@ function txn(i, city, amount, ts) {
     city,
     lat,
     lng,
-    beneficiary: "B" + rnd(1, 5),
+    beneficiary,
     timestamp: ts.toISOString(),
   };
 }
@@ -33,16 +33,27 @@ const dayAt = (d) => {
   x.setUTCHours(5, 30, 0, 0);
   return x;
 };
+// Aaj 11:30 AM IST (= 06:00 UTC)
+const todayMorning = () => {
+  const x = new Date();
+  x.setUTCHours(6, 0, 0, 0);
+  return x;
+};
+const show = (amt, ben, r) =>
+  console.log(
+    `₹${amt} -> ${ben} | score ${r.score} [${r.riskLevel}]`,
+    r.reasons,
+  );
 
-// 1) 50 customers ka normal history (8 din, roz 1 txn, din me, Meerut se)
+// 1) Normal history: 8 din, roz 1 txn, din me, Meerut se, hamesha beneficiary B1 ko
 async function warmup(n = 50) {
   for (let i = 1; i <= n; i++)
     for (let d = 1; d <= 8; d++)
-      await post(txn(i, "Meerut", rnd(500, 2000), dayAt(d)));
+      await post(txn(i, "Meerut", rnd(500, 2000), dayAt(d), "B1"));
   console.log(`Warmup done: ${n} customers`);
 }
 
-// 2) Ramesh wala scenario (customer C0001)
+// 2) Ramesh wala scenario (velocity + amount + time + travel + new beneficiary)
 async function fraud() {
   const t0 = new Date();
   t0.setUTCDate(t0.getUTCDate() + 1);
@@ -56,16 +67,45 @@ async function fraud() {
   ];
   for (const [min, city, amt] of steps) {
     const r = await post(
-      txn(1, city, amt, new Date(t0.getTime() + min * 60000)),
+      txn(1, city, amt, new Date(t0.getTime() + min * 60000), "MULE_ACC_9"),
     );
-    console.log(
-      `₹${amt} ${city} -> score ${r.score} [${r.riskLevel}]`,
-      r.reasons,
-    );
+    show(amt, "MULE_ACC_9", r);
   }
 }
 
-// 3) Load test: concurrency x total requests
+// 3) Structuring: 6 x ₹9,000, har 20 min me, din ke time, ek hi account me (total ₹54,000 > ₹50,000 limit)
+async function structuring(c = 2) {
+  const base = todayMorning();
+  for (let k = 0; k < 6; k++) {
+    const r = await post(
+      txn(
+        c,
+        "Meerut",
+        9000,
+        new Date(base.getTime() + k * 20 * 60000),
+        "MULE_ACC_1",
+      ),
+    );
+    console.log(`#${k + 1}`);
+    show(9000, "MULE_ACC_1", r);
+  }
+}
+
+// 4) New beneficiary: same ₹25,000, pehle known B1 ko, phir bilkul naye account ko
+async function newben(c = 3) {
+  const base = todayMorning();
+  for (const [k, ben] of [
+    [0, "B1"],
+    [30, "NEW_ACC_77"],
+  ]) {
+    const r = await post(
+      txn(c, "Meerut", 25000, new Date(base.getTime() + k * 60000), ben),
+    );
+    show(25000, ben, r);
+  }
+}
+
+// 5) Load test
 async function load(conc = 20, total = 5000) {
   let sent = 0,
     ok = 0;
@@ -89,10 +129,12 @@ const [mode, a, b] = process.argv.slice(2);
   ({
     warmup: () => warmup(+a || 50),
     fraud,
+    structuring: () => structuring(+a || 2),
+    newben: () => newben(+a || 3),
     load: () => load(+a || 20, +b || 5000),
   })[mode] ||
   (() =>
     console.log(
-      "usage: node simulator.js warmup | fraud | load <concurrency> <total>",
+      "usage: node simulator.js warmup | fraud | structuring [custNo] | newben [custNo] | load <conc> <total>",
     ))
 )();

@@ -29,6 +29,8 @@ const txnSchema = new Schema({
 });
 txnSchema.index({ customerId: 1, timestamp: -1 });
 txnSchema.index({ status: 1 });
+txnSchema.index({ customerId: 1, beneficiary: 1 }); // beneficiary lookup tez karne ke liye
+
 const Txn = model("Transaction", txnSchema);
 
 // Admin-editable thresholds

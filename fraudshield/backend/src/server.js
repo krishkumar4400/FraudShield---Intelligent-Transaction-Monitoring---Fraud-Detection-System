@@ -62,17 +62,33 @@ app.post("/api/transactions", async (req, res) => {
     );
 
     const cfg = await getCfg();
-    const since = new Date(ts.getTime() - 6 * 3600 * 1000);
+
+    // History: itni purani jitni sabse badi rule window ko chahiye (min 6 ghante)
+    const hours = Math.max(6, cfg.structuringWindowHours);
+    const since = new Date(ts.getTime() - hours * 3600 * 1000);
     const recent = await Txn.find({
       customerId,
       timestamp: { $gte: since, $lt: ts },
     })
       .sort({ timestamp: -1 })
-      .limit(20)
+      .limit(50)
       .lean();
 
-    const t = { amount, city, lat, lng, timestamp: ts };
-    const { score, reasons } = evaluate(t, cust, recent, cfg);
+    // Beneficiary trusted hai? (pehle clean txn hua ho ya analyst ne SAFE kiya ho)
+    let knownBeneficiary = true; // beneficiary nahi diya to rule skip
+    if (beneficiary) {
+      knownBeneficiary = !!(await Txn.exists({
+        customerId,
+        beneficiary,
+        timestamp: { $lt: ts },
+        $or: [{ status: "SAFE" }, { score: 0 }],
+      }));
+    }
+
+    const t = { amount, city, lat, lng, beneficiary, timestamp: ts };
+    const { score, reasons } = evaluate(t, cust, recent, cfg, {
+      knownBeneficiary,
+    });
     const riskLevel = levelOf(score);
 
     const doc = await Txn.create({
@@ -89,8 +105,8 @@ app.post("/api/transactions", async (req, res) => {
       status: statusOf(riskLevel),
     });
 
-    // Sirf LOW-risk txn se profile seekho, warna fraud baseline ko kharab kar dega
-    if (riskLevel === "LOW") await learn(customerId, amount, ts);
+    // Sirf bilkul clean (score 0) txn se seekho, warna fraud baseline ko kharab kar dega
+    if (score === 0) await learn(customerId, amount, ts);
 
     res
       .status(201)
@@ -137,11 +153,33 @@ app.get("/api/stats", async (_, res) => {
 // Admin: thresholds
 app.get("/api/config", async (_, res) => res.json(await getCfg()));
 app.put("/api/config", async (req, res) => {
+  const body = req.body || {};
+  const clean = {};
+  for (const [k, def] of Object.entries(DEFAULTS)) {
+    if (!(k in body)) continue;
+    const v = body[k];
+    if (typeof def === "boolean" && typeof v === "boolean") clean[k] = v;
+    else if (
+      typeof def === "number" &&
+      typeof v === "number" &&
+      Number.isFinite(v) &&
+      v >= 0
+    )
+      clean[k] = v;
+    else return res.status(400).json({ error: `Invalid value for "${k}"` });
+  }
+  const cur = (await Config.findOne({ key: "rules" }).lean())?.values || {};
   await Config.updateOne(
     { key: "rules" },
-    { $set: { values: req.body } },
+    { $set: { values: { ...cur, ...clean } } },
     { upsert: true },
   );
+  res.json(await getCfg());
+});
+
+// Defaults par wapas
+app.delete("/api/config", async (_, res) => {
+  await Config.deleteOne({ key: "rules" });
   res.json(await getCfg());
 });
 
