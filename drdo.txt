@@ -1,0 +1,20 @@
+What nearly five months at DRDO taught me beyond writing code.
+
+I have completed my internship at the Scientific Analysis Group (SAG), Defence Research and Development Organisation (DRDO), from 8th June to 23rd October 2026.
+During this journey, I had the opportunity to work on two distinct technical domains:
+
+Artificial Intelligence & Automation — Developed an AI-based application processing automation system using Python, experimenting with OCR and Vision-Language Models (VLMs) while balancing accuracy, computational efficiency, and security in an offline environment.
+
+The resulting system reduced manual application processing time by approximately 95%, demonstrating the practical impact of AI-driven automation.
+
+Post-Quantum Cryptography — Worked on the implementation of CRYSTALS-Kyber-512 in C, strengthening my understanding of cryptographic fundamentals and low-level system engineering.
+Beyond the technical achievements, some of my most valuable lessons came from unexpected application crashes, failed test cases, and rigorous experimentation.
+This experience taught me the difference between writing code that works and engineering a system that can be trusted.
+I would also like to thank Mr. Rajesh Pandey Sir and the Computer Club Shobhit University , for their mentorship, encouragement, and for helping me access this incredible opportunity.
+
+I have documented my technical experiences, challenges, failures, and lessons in an article titled:
+"From Writing Code to Engineering Solutions: My 5 Months at DRDO"
+
+Read the complete article below to explore my journey from Artificial Intelligence to Post-Quantum Cryptography and everything I learned along the way.
+
+Looking forward to learning, building, failing, improving, and continuing this journey as an engineer.
