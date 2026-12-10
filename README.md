@@ -355,9 +355,9 @@ Scripts tumhare current resource names aur ports ke according banayi hain. Maine
 
 ## **Generate transactions**
 
-```powershell
+
 $env:API_URL = "[http://localhost:5001](http://localhost:5001?utm_source=chatgpt.com)"
-```
+
 
 ```powershell
 node tools/simulator.js fraud
