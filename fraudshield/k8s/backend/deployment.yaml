@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: fraudshield-backend
+  namespace: fraudshield
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: fraudshield-backend
+
+  template:
+    metadata:
+      labels:
+        app: fraudshield-backend
+
+    spec:
+      containers:
+        - name: backend
+
+          image: fraudshield-backend:1.1
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 5000
+
+          envFrom:
+            - configMapRef:
+                name: fraudshield-config
+
+            - secretRef:
+                name: backend-secret
+
+          readinessProbe:
+            tcpSocket:
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
