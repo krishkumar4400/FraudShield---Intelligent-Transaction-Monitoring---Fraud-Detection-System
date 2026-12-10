@@ -1,0 +1,18 @@
+backend:
+  image: fraudshield-backend:1.1
+  hpa:
+    minReplicas: 2
+    maxReplicas: 6
+    cpuTarget: 50
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits:   { cpu: 300m, memory: 256Mi }
+
+frontend:
+  image: fraudshield-frontend:1.1
+  replicas: 2
+  nodePort: 30080
+
+mongo:
+  image: mongo:7
+  storage: 1Gi

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fraudshield
+description: Fraud detection platform for cooperative banks
+version: 0.1.0
+appVersion: "1.0"
