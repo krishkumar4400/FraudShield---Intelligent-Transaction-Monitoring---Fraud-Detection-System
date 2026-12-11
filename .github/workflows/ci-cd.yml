@@ -37,12 +37,12 @@ jobs:
             # Build backend
             - name: Build backend image
               run: |
-                  docker build -t fraudshield-backend:ci ./backend
+                  docker build -t fraudshield-backend:ci ./fraudshield/backend
 
             # Build frontend
             - name: Build frontend image
               run: |
-                  docker build -t fraudshield-frontend:ci ./frontend
+                  docker build -t fraudshield-frontend:ci ./fraudshield/frontend
 
             # Test network
             - name: Create Docker network
