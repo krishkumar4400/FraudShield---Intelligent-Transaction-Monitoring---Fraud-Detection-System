@@ -229,3 +229,5 @@ jobs:
                   kubectl --context docker-desktop get deployments -n fraudshield
 
                   if ($LASTEXITCODE -ne 0) { exit 1 }
+
+    
