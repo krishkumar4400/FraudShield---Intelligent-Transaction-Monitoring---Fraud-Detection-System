@@ -1,0 +1,231 @@
+name: FraudShield CI-CD
+
+on:
+    push:
+        branches: [main]
+
+    pull_request:
+        branches: [main]
+
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: fraudshield-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    # ==============================
+    # CONTINUOUS INTEGRATION
+    # ==============================
+
+    ci:
+        name: Build, Test and Push
+        runs-on: ubuntu-latest
+
+        outputs:
+            backend_image: ${{ steps.images.outputs.backend }}
+            frontend_image: ${{ steps.images.outputs.frontend }}
+
+        steps:
+            # Checkout
+            - name: Checkout source code
+              uses: actions/checkout@v6
+
+            # Build backend
+            - name: Build backend image
+              run: |
+                  docker build -t fraudshield-backend:ci ./backend
+
+            # Build frontend
+            - name: Build frontend image
+              run: |
+                  docker build -t fraudshield-frontend:ci ./frontend
+
+            # Test network
+            - name: Create Docker network
+              run: docker network create fraudshield-ci
+
+            # MongoDB
+            - name: Start MongoDB
+              run: |
+                  docker run -d \
+                    --name ci-mongodb \
+                    --network fraudshield-ci \
+                    mongo:7
+
+            # Backend
+            - name: Start backend
+              run: |
+                  docker run -d \
+                    --name ci-backend \
+                    --network fraudshield-ci \
+                    -e NODE_ENV=production \
+                    -e PORT=5000 \
+                    -e MONGO_URL=mongodb://ci-mongodb:27017/fraudshield_test \
+                    fraudshield-backend:ci
+
+            # Frontend
+            - name: Start frontend
+              run: |
+                  docker run -d \
+                    --name ci-frontend \
+                    --network fraudshield-ci \
+                    -e BACKEND_URL=http://ci-backend:5000 \
+                    -e 'NGINX_ENVSUBST_FILTER=^BACKEND_URL$' \
+                    -p 127.0.0.1:18080:80 \
+                    fraudshield-frontend:ci
+
+            # Smoke testing
+            - name: Test application
+              run: |
+                  curl --fail \
+                    --retry 30 \
+                    --retry-all-errors \
+                    --retry-delay 2 \
+                    --max-time 5 \
+                    http://localhost:18080/
+
+                  curl --fail \
+                    --retry 30 \
+                    --retry-all-errors \
+                    --retry-delay 2 \
+                    --max-time 5 \
+                    http://localhost:18080/api/stats \
+                    | jq -e 'type == "object"'
+
+            # Login to Docker Hub
+            - name: Login to Docker Hub
+              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+              env:
+                  DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+                  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+              run: |
+                  echo "$DOCKERHUB_TOKEN" | docker login \
+                    --username "$DOCKERHUB_USERNAME" \
+                    --password-stdin
+
+            # Tag and push images
+            - name: Push images to Docker Hub
+              id: images
+              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+              env:
+                  DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+              run: |
+                  BACKEND_IMAGE="$DOCKERHUB_USERNAME/fraudshield-backend:$GITHUB_SHA"
+
+                  FRONTEND_IMAGE="$DOCKERHUB_USERNAME/fraudshield-frontend:$GITHUB_SHA"
+
+                  docker tag fraudshield-backend:ci "$BACKEND_IMAGE"
+
+                  docker tag fraudshield-frontend:ci "$FRONTEND_IMAGE"
+
+                  docker push "$BACKEND_IMAGE"
+
+                  docker push "$FRONTEND_IMAGE"
+
+                  echo "backend=$BACKEND_IMAGE" >> "$GITHUB_OUTPUT"
+
+                  echo "frontend=$FRONTEND_IMAGE" >> "$GITHUB_OUTPUT"
+
+            # Debug
+            - name: Display logs on failure
+              if: failure()
+              run: |
+                  docker logs ci-mongodb || true
+                  docker logs ci-backend || true
+                  docker logs ci-frontend || true
+
+            # Cleanup
+            - name: Cleanup
+              if: always()
+              run: |
+                  docker rm -f ci-frontend ci-backend ci-mongodb || true
+                  docker network rm fraudshield-ci || true
+                  docker logout || true
+
+    # ==============================
+    # CONTINUOUS DEPLOYMENT
+    # ==============================
+
+    cd:
+        name: Deploy to Local Kubernetes
+
+        needs: ci
+
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            github.event_name != 'pull_request' &&
+            vars.LOCAL_CD_ENABLED == 'true'
+
+        runs-on:
+            - self-hosted
+            - Windows
+            - X64
+            - fraudshield-local
+
+        timeout-minutes: 15
+
+        env:
+            BACKEND_IMAGE: ${{ needs.ci.outputs.backend_image }}
+            FRONTEND_IMAGE: ${{ needs.ci.outputs.frontend_image }}
+
+        defaults:
+            run:
+                shell: powershell
+
+        steps:
+            # Verify Kubernetes
+            - name: Verify Kubernetes cluster
+              run: |
+                  kubectl --context docker-desktop get nodes
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Deploy backend
+            - name: Deploy backend
+              run: |
+                  kubectl --context docker-desktop set image deployment/fraudshield-backend "backend=$env:BACKEND_IMAGE" -n fraudshield
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Verify backend
+            - name: Verify backend rollout
+              run: |
+                  kubectl --context docker-desktop rollout status deployment/fraudshield-backend -n fraudshield --timeout=180s
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Deploy frontend
+            - name: Deploy frontend
+              run: |
+                  kubectl --context docker-desktop set image deployment/fraudshield-frontend "frontend=$env:FRONTEND_IMAGE" -n fraudshield
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Verify frontend
+            - name: Verify frontend rollout
+              run: |
+                  kubectl --context docker-desktop rollout status deployment/fraudshield-frontend -n fraudshield --timeout=180s
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Test deployed application
+            - name: Smoke test
+              run: |
+                  kubectl --context docker-desktop exec deployment/fraudshield-frontend -n fraudshield -- wget -qO- http://127.0.0.1/api/stats
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+            # Final status
+            - name: Deployment status
+              run: |
+                  kubectl --context docker-desktop get pods -n fraudshield
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+
+                  kubectl --context docker-desktop get deployments -n fraudshield
+
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
