@@ -368,3 +368,35 @@ Close the port-forwarding terminals first.
 ```powershell
 .\scripts\stop.ps1
 ```
+
+FraudShield: A Cloud-Native Transaction Fraud Detection and Risk Monitoring System for Cooperative Banks
+
+"FraudShield: A Cloud-Native Transaction Fraud Detection Platform with Automated CI/CD and Kubernetes Orchestration"
+
+FraudShield ek cloud-native three-tier application hai, jiska focus DevOps lifecycle hai: code push se lekar automated test, container build, Kubernetes par Helm se deployment, autoscaling.
+
+> FraudShield ek cloud-native three-tier application jiska focus devops lifecycle hai code push se lekar automated testing, docker build, kuberneted deployment and autoscaling tak. Ye ek transaction fraud detection and monitoring system hai and iska kaam ye hai ki bank se transaction aati hai backend 6 rules se risk score nikalta hai and score ke base par risk level decide hota hai suspicious transactions analyst queue me jaati hai, analyst confirm fraud ya mark safe karta hai.
+
+Rules (6)
+
+Rule                                                      Points
+
+1 Velocity  (10 min me >3 txns)                             25
+2 Unusual amount (>5x avg)                                  20
+3 Unusual time (raat, customer kabhi raat me nahi karta)    15
+4 Impossible travel (Haversine, >900 km/h)                  40
+5 New beneficiary + bada amount                             15
+6 Structuring (limit ke neeche todna)                       45
+
+Levels: 0-30 Low (allow), 31-60 Medium (log), 61-80 High (review), 81-100 Critical (hold).
+
+1. DevOps ke 6 pillars
+Pillar Kya hai Status
+1. Containerization Dockerfiles, multi-stage frontend build, non-root user, .dockerignore, Compose ✅ Done
+1. Orchestration K8s Deployment, StatefulSet (Mongo + PVC), Services, probes, resource limits ✍️ Files likhi, deploy baaki
+1. Autoscaling & resilience HPA (2 to 6 pods), self-healing, rolling update, rollback ⏳ Demo baaki
+1. CI/CD GitHub Actions: test, lint, build, push image ⏳ Baaki
+
+## System Architecture
+
+![alt text](<download (8).svg>)
